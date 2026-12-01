@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Star Catcher — built from one prompt</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0d0a12; height: 100%; overflow: hidden; }
+  #wrap { display: flex; align-items: center; justify-content: center; height: 100vh; }
+  canvas { background: linear-gradient(#17102a, #0d0a12); border-radius: 12px;
+           box-shadow: 0 0 60px rgba(196, 28, 131, .35);
+           width: min(1680px, 94vw); height: auto; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game" width="960" height="540"></canvas></div>
+<script>
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const W = 960, H = 540;
+
+const state = {
+  score: 0, lives: 3, timeLeft: 30, over: false,
+  basketX: W / 2, items: [], spawnT: 0, elapsed: 0
+};
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.key === 'r' || e.key === 'R') reset();
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.preventDefault();
+});
+addEventListener('keyup', e => { keys[e.key] = false; });
+cv.addEventListener('mousemove', e => {
+  const r = cv.getBoundingClientRect();
+  state.basketX = (e.clientX - r.left) * (W / r.width);
+});
+
+function reset() {
+  state.score = 0; state.lives = 3; state.timeLeft = 30;
+  state.over = false; state.items = []; state.elapsed = 0; state.spawnT = 0;
+}
+
+function spawn() {
+  const rock = Math.random() < 0.28;
+  state.items.push({
+    x: 30 + Math.random() * (W - 60),
+    y: -20, vy: 170 + Math.random() * 90 + state.elapsed * 4,
+    rock, r: rock ? 16 : 13, spin: Math.random() * 6.28
+  });
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!state.over) {
+    state.elapsed += dt;
+    state.timeLeft = Math.max(0, 30 - state.elapsed);
+    if (state.timeLeft <= 0) state.over = true;
+    const speed = 430;
+    if (keys['ArrowLeft']) state.basketX -= speed * dt;
+    if (keys['ArrowRight']) state.basketX += speed * dt;
+    state.basketX = Math.max(55, Math.min(W - 55, state.basketX));
+    state.spawnT -= dt;
+    if (state.spawnT <= 0) { spawn(); state.spawnT = 0.42; }
+    for (const it of state.items) { it.y += it.vy * dt; it.spin += dt * 3; }
+    const bx = state.basketX;
+    state.items = state.items.filter(it => {
+      if (it.y > H + 30) return false;
+      if (it.y > H - 78 && it.y < H - 20 && Math.abs(it.x - bx) < 58) {
+        if (it.rock) { state.lives -= 1; if (state.lives <= 0) state.over = true; }
+        else state.score += 10;
+        return false;
+      }
+      return true;
+    });
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function drawStar(x, y, r, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#ff9d00'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.45;
+    const a = -Math.PI / 2 + i * Math.PI / 5;
+    ctx[i === 0 ? 'moveTo' : 'lineTo'](Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('SCORE  ' + state.score, 20, 40);
+  ctx.textAlign = 'right';
+  ctx.fillText('TIME  ' + Math.ceil(state.timeLeft) + 's', W - 20, 40);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ff5c8a';
+  ctx.fillText('♥'.repeat(Math.max(0, state.lives)) + '♡'.repeat(Math.max(0, 3 - state.lives)), W / 2, 40);
+  for (const it of state.items) {
+    if (it.rock) {
+      ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.spin * 0.4);
+      ctx.fillStyle = '#8d99ae'; ctx.strokeStyle = '#5c677d'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, it.r, 0, 6.29); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#5c677d';
+      ctx.beginPath(); ctx.arc(-5, -4, 4, 0, 6.29); ctx.arc(6, 5, 3, 0, 6.29); ctx.fill();
+      ctx.restore();
+    } else drawStar(it.x, it.y, it.r, it.spin);
+  }
+  // basket
+  ctx.fillStyle = '#c41c83';
+  ctx.beginPath();
+  ctx.moveTo(state.basketX - 55, H - 40);
+  ctx.lineTo(state.basketX + 55, H - 40);
+  ctx.lineTo(state.basketX + 42, H - 8);
+  ctx.lineTo(state.basketX - 42, H - 8);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ff5c8a';
+  ctx.fillRect(state.basketX - 55, H - 46, 110, 8);
+  if (state.over) {
+    ctx.fillStyle = 'rgba(13,10,18,0.78)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+    ctx.font = 'bold 64px sans-serif';
+    ctx.fillText('GAME OVER', W / 2, H / 2 - 30);
+    ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 40px sans-serif';
+    ctx.fillText('FINAL SCORE  ' + state.score, W / 2, H / 2 + 40);
+    ctx.fillStyle = '#ffffff'; ctx.font = '24px sans-serif';
+    ctx.fillText('press R to play again', W / 2, H / 2 + 90);
+  }
+}
+
+// Exposed for the capture driver: real game state, read-only.
+window.__game = state;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
